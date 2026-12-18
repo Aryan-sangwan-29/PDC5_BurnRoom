@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Burn Room - Join</title>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get("tab")) {
+      params.set("tab", "join");
+    }
+    window.location.replace("index.html?" + params.toString() + window.location.hash);
+  </script>
+</head>
+<body style="background:#121417;color:#e8edf2;font-family:system-ui,sans-serif;padding:24px;">
+  <p>Redirecting to Join Room...</p>
+</body>
+</html>

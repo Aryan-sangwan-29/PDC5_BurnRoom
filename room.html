@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Burn Room - Chat</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231f8a5b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,Arial,sans-serif' font-size='26' font-weight='700' fill='%23ffffff'%3EBR%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="pageWrap">
+    <header class="header roomHeader">
+      <div class="headerInner">
+        <a href="index.html" class="brand">
+          <span class="badge">BR</span>
+          <span class="brandName">Burn Room</span>
+        </a>
+
+        <div class="headerMid">
+          <span class="userPill">
+            <span class="greenDot"></span>
+            <span id="userCountText">Users: 0 / 5</span>
+          </span>
+          <span class="timerPill" id="roomTimer">--:--</span>
+        </div>
+
+        <button type="button" class="destroyBtn" id="destroyBtn">Destroy Room</button>
+      </div>
+    </header>
+
+    <div class="infoStrip">
+      <div class="stripInner">
+        <div class="stripItem">
+          <span class="stripLabel">Room:</span>
+          <span class="stripValue" id="roomIdText">------</span>
+          <button type="button" class="miniBtn" id="copyIdBtn">Copy</button>
+        </div>
+
+        <div class="stripItem">
+          <span class="stripLabel">Safety Code:</span>
+          <span class="stripValue" id="safetyCodeText">----</span>
+        </div>
+
+        <button type="button" class="copyLinkBtn" id="copyLinkBtn">Copy Link</button>
+      </div>
+    </div>
+
+    <main class="chatArea">
+      <section class="chatCard" id="chatCard">
+        <div class="bannerRow">
+          <p class="sysBanner" id="sysBanner">This room will clear in --:-- or when everyone leaves.</p>
+        </div>
+
+        <div class="messagesBox" id="messagesBox"></div>
+
+        <form class="composer" id="chatForm">
+          <button type="button" class="deleteChatBtn" id="deleteChatBtn">Delete Chat</button>
+          <input type="text" id="msgInput" class="msgInput" placeholder="Type a message..." maxlength="1000" autocomplete="off" spellcheck="false">
+          <button type="submit" class="sendBtn" id="sendBtn">Send</button>
+        </form>
+      </section>
+
+      <section class="closedCard" id="closedCard" hidden>
+        <h2 class="closedTitle" id="closedTitle">Room Closed</h2>
+        <p class="closedText" id="closedText">This room is no longer available.</p>
+        <a href="index.html" class="primaryBtn closedBtn">Back to Home</a>
+      </section>
+    </main>
+  </div>
+
+  <script src="crypto.js"></script>
+  <script src="room.js"></script>
+</body>
+</html>

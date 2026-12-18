@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Burn Room</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231f8a5b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,Arial,sans-serif' font-size='26' font-weight='700' fill='%23ffffff'%3EBR%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="pageWrap">
+    <header class="header">
+      <div class="headerInner">
+        <a href="index.html" class="brand">
+          <span class="badge">BR</span>
+          <span class="brandName">Burn Room</span>
+        </a>
+      </div>
+    </header>
+
+    <main class="centerArea">
+      <div class="authCard">
+        <div class="tabRow">
+          <button type="button" class="tabBtn tabActive" id="tabCreateBtn">Create Room</button>
+          <button type="button" class="tabBtn" id="tabJoinBtn">Join Room</button>
+        </div>
+
+        <div class="tabPanel" id="createPanel">
+          <h2 class="cardTitle">Create Room</h2>
+          <p class="cardSub">Set people limit and timer. Chats clear when the room closes.</p>
+
+          <form id="createForm" class="formBox">
+            <div class="field">
+              <label class="label" for="createNick">Your Name</label>
+              <input type="text" id="createNick" class="input" placeholder="e.g. Aryan" maxlength="24" autocomplete="off" spellcheck="false" required>
+            </div>
+
+            <div class="field">
+              <span class="label">Max People</span>
+              <div class="optionRow" id="maxUsersRow">
+                <button type="button" class="optBtn" data-value="2">2 Users</button>
+                <button type="button" class="optBtn" data-value="3">3 Users</button>
+                <button type="button" class="optBtn" data-value="4">4 Users</button>
+                <button type="button" class="optBtn optActive" data-value="5">5 Users</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="label">Room Timer</span>
+              <div class="optionRow" id="durationRow">
+                <button type="button" class="optBtn" data-value="5">5 min</button>
+                <button type="button" class="optBtn" data-value="15">15 min</button>
+                <button type="button" class="optBtn" data-value="30">30 min</button>
+                <button type="button" class="optBtn optActive" data-value="60">60 min</button>
+              </div>
+            </div>
+
+            <p class="simpleNote">
+              Room and chats clear automatically when the timer ends or Destroy Room is clicked.
+            </p>
+
+            <p class="errorText" id="createError" hidden></p>
+
+            <button type="submit" class="primaryBtn" id="createBtn">Create Room</button>
+          </form>
+        </div>
+        <div class="tabPanel" id="joinPanel" hidden>
+          <h2 class="cardTitle">Join Room</h2>
+          <p class="cardSub">Paste the invite link you received and enter your name.</p>
+
+          <form id="joinForm" class="formBox">
+            <div class="field">
+              <label class="label" for="roomInput">Room ID or Invite Link</label>
+              <input type="text" id="roomInput" class="input" placeholder="Paste full invite link" autocomplete="off" spellcheck="false" required>
+              <p class="hintText" id="inviteHint" hidden>Invite link found. Enter your name to join.</p>
+            </div>
+
+            <div class="field">
+              <label class="label" for="joinNick">Your Name</label>
+              <input type="text" id="joinNick" class="input" placeholder="e.g. Aryan" maxlength="24" autocomplete="off" spellcheck="false" required>
+            </div>
+
+            <div class="field">
+              <label class="label" for="safetyInput">Safety Code (optional)</label>
+              <input type="text" id="safetyInput" class="input" placeholder="e.g. 4829-1104" autocomplete="off" spellcheck="false">
+              <p class="helperText">Match this with the host's screen to verify the link.</p>
+            </div>
+
+            <p class="simpleNote">
+              Chats clear automatically when the timer ends, everyone leaves, or Destroy Room is clicked.
+            </p>
+
+            <p class="errorText" id="joinError" hidden></p>
+
+            <button type="submit" class="primaryBtn" id="joinBtn">Join Room</button>
+          </form>
+        </div>
+      </div>
+      <div class="howBox" id="howCreateBox">
+        <p class="howTitle">How it works</p>
+        <div class="stepList">
+          <div class="stepItem">
+            <span class="stepNum">1</span>
+            <span>Create a room and copy the invite link.</span>
+          </div>
+          <div class="stepItem">
+            <span class="stepNum">2</span>
+            <span>Share the link with up to 5 people.</span>
+          </div>
+          <div class="stepItem">
+            <span class="stepNum">3</span>
+            <span>Everything clears once the timer hits 00:00.</span>
+          </div>
+        </div>
+      </div>
+      <div class="howBox" id="howJoinBox" hidden>
+        <p class="howTitle">How to join</p>
+        <div class="stepList">
+          <div class="stepItem">
+            <span class="stepNum">1</span>
+            <span>Paste the full invite link from the host.</span>
+          </div>
+          <div class="stepItem">
+            <span class="stepNum">2</span>
+            <span>Enter your name to enter the chat room.</span>
+          </div>
+          <div class="stepItem">
+            <span class="stepNum">3</span>
+            <span>Match the safety code if you want to verify.</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footerInner">
+        <span>Burn Room &bull; In-Memory Ephemeral Sessions &bull; No Database &bull; No Passwords Required &bull; Data clears on expiry.</span>
+        <span>&copy; 2026 Burn Room</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="crypto.js"></script>
+  <script src="create.js"></script>
+  <script src="join.js"></script>
+</body>
+</html>
