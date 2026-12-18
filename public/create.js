@@ -1,3 +1,6 @@
+const isLocalHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const API_BASE = isLocalHost ? "" : "https://pdc5-burnroom.onrender.com";
+
 const tabCreateBtn = document.getElementById("tabCreateBtn");
 const tabJoinBtn = document.getElementById("tabJoinBtn");
 const createPanel = document.getElementById("createPanel");
@@ -48,18 +51,14 @@ tabJoinBtn.addEventListener("click", function () {
   switchTab("join", true);
 });
 
-const params = new URLSearchParams(window.location.search);
-if (params.get("tab") === "join" || (params.get("id") && window.location.hash)) {
+const initialParams = new URLSearchParams(window.location.search);
+if (initialParams.get("tab") === "join" || (initialParams.get("id") && window.location.hash)) {
   switchTab("join", false);
 }
 
-function showError(message) {
+function showCreateError(message) {
   createError.textContent = message;
-  if (message) {
-    createError.hidden = false;
-  } else {
-    createError.hidden = true;
-  }
+  createError.hidden = !message;
 }
 
 function setupOptionButtons(row, onSelect) {
@@ -83,38 +82,59 @@ setupOptionButtons(durationRow, function (value) {
   selectedDuration = value;
 });
 
-createForm.addEventListener("submit", function (event) {
+createForm.addEventListener("submit", async function (event) {
   event.preventDefault();
-  showError("");
+  showCreateError("");
 
-  if (typeof isCryptoReady !== "function") {
-    showError("crypto.js did not load. Please check the file.");
-    return;
-  }
-
-  if (!isCryptoReady()) {
-    showError("Open this app on http://localhost or https://.");
+  if (typeof isCryptoReady !== "function" || !isCryptoReady()) {
+    showCreateError("Open this app on http://localhost or https://.");
     return;
   }
 
   const nickname = createNick.value.trim();
   if (!nickname) {
-    showError("Please enter your name.");
+    showCreateError("Please enter your name.");
     return;
   }
 
   createBtn.disabled = true;
   createBtn.textContent = "Creating...";
 
+  const wakeTimer = setTimeout(function () {
+    createBtn.textContent = "Waking up server, please wait...";
+  }, 3500);
+
   const roomId = generateRoomId();
   const keyText = generateRoomKeyText();
 
-  sessionStorage.setItem("burnRoomNick", nickname);
-  sessionStorage.setItem("burnRoomHost", JSON.stringify({
-    roomId: roomId,
-    maxUsers: selectedMaxUsers,
-    durationMinutes: selectedDuration
-  }));
+  try {
+    const response = await fetch(API_BASE + "/api/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        roomId: roomId,
+        maxUsers: selectedMaxUsers,
+        durationMinutes: selectedDuration
+      })
+    });
 
-  window.location.href = "room.html?id=" + roomId + "#" + keyText;
+    const data = await response.json();
+    clearTimeout(wakeTimer);
+
+    if (!response.ok || !data.ok) {
+      showCreateError(data.error || "Could not create room. Please try again.");
+      createBtn.disabled = false;
+      createBtn.textContent = "Create Room";
+      return;
+    }
+
+    sessionStorage.setItem("burnRoomNick", nickname);
+    sessionStorage.removeItem("burnRoomHost");
+    window.location.href = "room.html?id=" + roomId + "#" + keyText;
+  } catch (err) {
+    clearTimeout(wakeTimer);
+    showCreateError("Could not reach server. Please try again in a few seconds.");
+    createBtn.disabled = false;
+    createBtn.textContent = "Create Room";
+  }
 });

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="pageWrap">
+  <div class="pageWrap roomPage">
     <header class="header roomHeader">
       <div class="headerInner">
         <a href="index.html" class="brand">
@@ -48,7 +48,7 @@
     <main class="chatArea">
       <section class="chatCard" id="chatCard">
         <div class="bannerRow">
-          <p class="sysBanner" id="sysBanner">This room will clear in --:-- or when the host leaves.</p>
+          <p class="sysBanner" id="sysBanner">Connecting to room...</p>
         </div>
 
         <div class="messagesBox" id="messagesBox"></div>
@@ -68,7 +68,6 @@
     </main>
   </div>
 
-  <script src="https://unpkg.com/peerjs/dist/peerjs.min.js"></script>
   <script src="crypto.js"></script>
   <script src="room.js"></script>
 </body>

@@ -1,4 +1,8 @@
-const PEER_PREFIX = "pdc5-br-";
+const isLocalHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const WS_URL = isLocalHost
+  ? (window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host
+  : "wss://pdc5-burnroom.onrender.com";
+
 const userCountText = document.getElementById("userCountText");
 const roomTimer = document.getElementById("roomTimer");
 const destroyBtn = document.getElementById("destroyBtn");
@@ -6,43 +10,29 @@ const roomIdText = document.getElementById("roomIdText");
 const copyIdBtn = document.getElementById("copyIdBtn");
 const safetyCodeText = document.getElementById("safetyCodeText");
 const copyLinkBtn = document.getElementById("copyLinkBtn");
+
 const chatCard = document.getElementById("chatCard");
 const sysBanner = document.getElementById("sysBanner");
 const messagesBox = document.getElementById("messagesBox");
 const chatForm = document.getElementById("chatForm");
 const deleteChatBtn = document.getElementById("deleteChatBtn");
 const msgInput = document.getElementById("msgInput");
+
 const closedCard = document.getElementById("closedCard");
 const closedTitle = document.getElementById("closedTitle");
 const closedText = document.getElementById("closedText");
+
 const params = new URLSearchParams(window.location.search);
 const roomId = (params.get("id") || "").toLowerCase();
 const keyText = window.location.hash ? window.location.hash.slice(1) : "";
 const myNickname = sessionStorage.getItem("burnRoomNick") || "";
 
-let hostConfig = null;
-const savedHostText = sessionStorage.getItem("burnRoomHost");
-if (savedHostText) {
-  try {
-    const parsed = JSON.parse(savedHostText);
-    if (parsed && parsed.roomId === roomId) {
-      hostConfig = parsed;
-    }
-  } catch (err) {
-    hostConfig = null;
-  }
-}
-const isHost = hostConfig !== null;
-
 let roomKey = null;
-let peer = null;
-let hostConn = null;    
-let guestConns = [];     
-let maxUsers = 5;
+let ws = null;
 let expiresAt = 0;
+let currentUserCount = 0;
 let timerInterval = null;
-let expiryTimer = null;
-let connectTimeout = null;
+let wakeTimer = null;
 let roomEnded = false;
 let roomReady = false;
 
@@ -92,15 +82,6 @@ function addMessageBubble(sender, text, timeText, isMine) {
   scrollToBottom();
 }
 
-function broadcastToGuests(msg, skipConn) {
-  for (let i = 0; i < guestConns.length; i++) {
-    const client = guestConns[i];
-    if (client !== skipConn && client.open) {
-      client.send(msg);
-    }
-  }
-}
-
 function showClosedScreen(title, message) {
   roomEnded = true;
   roomReady = false;
@@ -109,22 +90,14 @@ function showClosedScreen(title, message) {
     clearInterval(timerInterval);
     timerInterval = null;
   }
-  if (expiryTimer) {
-    clearTimeout(expiryTimer);
-    expiryTimer = null;
+  if (wakeTimer) {
+    clearTimeout(wakeTimer);
+    wakeTimer = null;
   }
-  if (connectTimeout) {
-    clearTimeout(connectTimeout);
-    connectTimeout = null;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.close();
   }
-  if (hostConn) {
-    hostConn.close();
-    hostConn = null;
-  }
-  if (peer && !peer.destroyed) {
-    peer.destroy();
-    peer = null;
-  }
+  ws = null;
 
   roomKey = null;
   messagesBox.innerHTML = "";
@@ -148,7 +121,7 @@ function startCountdown() {
     const timeLeft = expiresAt - Date.now();
     const formatted = formatTimer(timeLeft);
     roomTimer.textContent = formatted;
-    sysBanner.textContent = "This room will clear in " + formatted + " or when the host leaves.";
+    sysBanner.textContent = "This room will clear automatically in " + formatted + ".";
     if (timeLeft <= 0) {
       clearInterval(timerInterval);
     }
@@ -158,268 +131,103 @@ function startCountdown() {
   timerInterval = setInterval(updateTimer, 1000);
 }
 
-function closeRoomAsHost(reason) {
-  if (roomEnded) return;
+function connectSocket() {
+  sysBanner.textContent = "Connecting to server...";
 
-  broadcastToGuests({ type: "roomClosed", reason: reason }, null);
-
-  const oldConnections = guestConns.slice();
-  const oldPeer = peer;
-  guestConns = [];
-  peer = null;
-
-  if (reason === "expired") {
-    showClosedScreen("Room Expired", "The timer ended. This room and all chats have been cleared.");
-  } else {
-    showClosedScreen("Room Destroyed", "This room was destroyed and all chats were cleared.");
-  }
-
-  setTimeout(function () {
-    for (let i = 0; i < oldConnections.length; i++) {
-      oldConnections[i].close();
-    }
-    if (oldPeer && !oldPeer.destroyed) {
-      oldPeer.destroy();
-    }
-  }, 150);
-}
-
-function startAsHost() {
-  maxUsers = Number(hostConfig.maxUsers) || 5;
-  const durationMs = (Number(hostConfig.durationMinutes) || 60) * 60 * 1000;
-
-  peer = new Peer(PEER_PREFIX + roomId);
-
-  peer.on("open", function () {
-    if (roomEnded) return;
-
-    expiresAt = Date.now() + durationMs;
-    roomReady = true;
-    sessionStorage.removeItem("burnRoomHost");
-
-    userCountText.textContent = "Users: 1 / " + maxUsers;
-    startCountdown();
-    addSystemNote("Room ready. Share the invite link to start chatting.");
-
-    expiryTimer = setTimeout(function () {
-      closeRoomAsHost("expired");
-    }, durationMs);
-  });
-
-  peer.on("connection", function (conn) {
-    let accepted = false;
-
-    conn.on("open", function () {
-      if (roomEnded) {
-        conn.send({ type: "roomError", reason: "notFound" });
-        setTimeout(function () { conn.close(); }, 150);
-        return;
-      }
-
-      if (1 + guestConns.length >= maxUsers) {
-        conn.send({ type: "roomError", reason: "full" });
-        setTimeout(function () { conn.close(); }, 150);
-        return;
-      }
-
-      accepted = true;
-      guestConns.push(conn);
-
-      const totalUsers = 1 + guestConns.length;
-      conn.send({
-        type: "joined",
-        userCount: totalUsers,
-        maxUsers: maxUsers,
-        expiresAt: expiresAt
-      });
-
-      userCountText.textContent = "Users: " + totalUsers + " / " + maxUsers;
-      addSystemNote("Someone joined the room.");
-
-      broadcastToGuests({
-        type: "userCount",
-        userCount: totalUsers,
-        maxUsers: maxUsers,
-        note: "Someone joined the room."
-      }, conn);
-    });
-
-    conn.on("data", async function (msg) {
-      if (!accepted || roomEnded || !msg) return;
-
-      if (msg.type === "chat") {
-        if (typeof msg.iv === "string" && typeof msg.data === "string") {
-          broadcastToGuests({
-            type: "chat",
-            iv: msg.iv,
-            data: msg.data
-          }, conn);
-
-          try {
-            const plain = await decryptMessage(roomKey, msg.iv, msg.data);
-            addMessageBubble(plain.sender, plain.text, plain.time, false);
-          } catch (err) {
-            addSystemNote("Could not decrypt an incoming message.");
-          }
-        }
-        return;
-      }
-
-      if (msg.type === "clearChat") {
-        messagesBox.innerHTML = "";
-        addSystemNote("Chat cleared.");
-        broadcastToGuests({ type: "clearChat" }, null);
-        return;
-      }
-
-      if (msg.type === "destroyRoom") {
-        closeRoomAsHost("destroyed");
-      }
-    });
-
-    conn.on("close", function () {
-      if (!accepted || roomEnded) return;
-
-      const updatedList = [];
-      for (let i = 0; i < guestConns.length; i++) {
-        if (guestConns[i] !== conn) {
-          updatedList.push(guestConns[i]);
-        }
-      }
-      guestConns = updatedList;
-
-      const totalUsers = 1 + guestConns.length;
-      userCountText.textContent = "Users: " + totalUsers + " / " + maxUsers;
-      addSystemNote("Someone left the room.");
-
-      broadcastToGuests({
-        type: "userCount",
-        userCount: totalUsers,
-        maxUsers: maxUsers,
-        note: "Someone left the room."
-      }, null);
-    });
-  });
-
-  peer.on("disconnected", function () {
-    if (!roomEnded && peer && !peer.destroyed) {
-      peer.reconnect();
-    }
-  });
-
-  peer.on("error", function (err) {
-    if (roomEnded) return;
-    if (err && err.type === "unavailable-id") {
-      showClosedScreen("Room ID In Use", "Please go back and create a new room.");
-    } else if (!roomReady) {
-      showClosedScreen("Connection Error", "Could not start the room. Check your internet and try again.");
-    } else {
-      addSystemNote("Connection issue detected. Existing chats stay open.");
-    }
-  });
-}
-
-function startAsGuest() {
-  peer = new Peer();
-
-  connectTimeout = setTimeout(function () {
+  wakeTimer = setTimeout(function () {
     if (!roomReady && !roomEnded) {
-      showClosedScreen(
-        "Could Not Connect",
-        "Could not reach the host. They may have left, or the network may block peer-to-peer chat."
-      );
+      sysBanner.textContent = "Waking up server, please wait...";
     }
-  }, 15000);
+  }, 3500);
 
-  peer.on("open", function () {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = function () {
     if (roomEnded) return;
+    ws.send(JSON.stringify({
+      type: "join",
+      roomId: roomId
+    }));
+  };
 
-    hostConn = peer.connect(PEER_PREFIX + roomId, {
-      reliable: true,
-      serialization: "json"
-    });
-
-    hostConn.on("data", async function (msg) {
-      if (!msg) return;
-
-      if (msg.type === "joined") {
-        if (connectTimeout) {
-          clearTimeout(connectTimeout);
-          connectTimeout = null;
-        }
-        roomReady = true;
-        userCountText.textContent = "Users: " + msg.userCount + " / " + msg.maxUsers;
-        expiresAt = msg.expiresAt;
-        startCountdown();
-        return;
-      }
-
-      if (msg.type === "userCount") {
-        userCountText.textContent = "Users: " + msg.userCount + " / " + msg.maxUsers;
-        if (msg.note) {
-          addSystemNote(msg.note);
-        }
-        return;
-      }
-
-      if (msg.type === "chat") {
-        try {
-          const plain = await decryptMessage(roomKey, msg.iv, msg.data);
-          addMessageBubble(plain.sender, plain.text, plain.time, false);
-        } catch (err) {
-          addSystemNote("Could not decrypt an incoming message.");
-        }
-        return;
-      }
-
-      if (msg.type === "clearChat") {
-        messagesBox.innerHTML = "";
-        addSystemNote("Chat cleared.");
-        return;
-      }
-
-      if (msg.type === "roomClosed") {
-        if (msg.reason === "expired") {
-          showClosedScreen("Room Expired", "The timer ended. This room and all chats have been cleared.");
-        } else {
-          showClosedScreen("Room Destroyed", "This room was destroyed and all chats were cleared.");
-        }
-        return;
-      }
-
-      if (msg.type === "roomError") {
-        if (msg.reason === "full") {
-          showClosedScreen("Room Full", "This room has already reached its maximum number of users.");
-        } else {
-          showClosedScreen("Room Not Found", "This room has expired or was already destroyed.");
-        }
-      }
-    });
-
-    hostConn.on("close", function () {
-      if (!roomEnded) {
-        showClosedScreen("Room Closed", "The host closed the room or the connection dropped.");
-      }
-    });
-
-    hostConn.on("error", function () {
-      if (!roomEnded && !roomReady) {
-        showClosedScreen(
-          "Could Not Connect",
-          "Could not reach the host. They may have left, or the network may block peer-to-peer chat."
-        );
-      }
-    });
-  });
-
-  peer.on("error", function (err) {
-    if (roomEnded) return;
-    if (err && err.type === "peer-unavailable") {
-      showClosedScreen("Room Not Found", "This room has expired, was destroyed, or the host left.");
-    } else if (!roomReady) {
-      showClosedScreen("Connection Error", "Could not connect to the room. Please try again.");
+  ws.onmessage = async function (event) {
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch (err) {
+      return;
     }
-  });
+
+    if (!msg || roomEnded) return;
+
+    if (msg.type === "joined") {
+      if (wakeTimer) {
+        clearTimeout(wakeTimer);
+        wakeTimer = null;
+      }
+      roomReady = true;
+      currentUserCount = msg.userCount;
+      userCountText.textContent = "Users: " + msg.userCount + " / " + msg.maxUsers;
+      expiresAt = msg.expiresAt;
+      startCountdown();
+      addSystemNote("Connected. Share the invite link to start chatting.");
+      return;
+    }
+
+    if (msg.type === "userCount") {
+      currentUserCount = msg.userCount;
+      userCountText.textContent = "Users: " + msg.userCount + " / " + msg.maxUsers;
+      if (msg.note) {
+        addSystemNote(msg.note);
+      }
+      return;
+    }
+
+    if (msg.type === "chat") {
+      try {
+        const plain = await decryptMessage(roomKey, msg.iv, msg.data);
+        addMessageBubble(plain.sender, plain.text, plain.time, false);
+      } catch (err) {
+        addSystemNote("Could not decrypt an incoming message.");
+      }
+      return;
+    }
+
+    if (msg.type === "clearChat") {
+      messagesBox.innerHTML = "";
+      addSystemNote("Chat cleared.");
+      return;
+    }
+
+    if (msg.type === "roomClosed") {
+      if (msg.reason === "expired") {
+        showClosedScreen("Room Expired", "The timer ended. This room and all chats have been cleared.");
+      } else {
+        showClosedScreen("Room Destroyed", "This room was destroyed and all chats were cleared.");
+      }
+      return;
+    }
+
+    if (msg.type === "roomError") {
+      if (msg.reason === "full") {
+        showClosedScreen("Room Full", "This room has already reached its maximum number of users.");
+      } else {
+        showClosedScreen("Room Not Found", "This room has expired or was already destroyed.");
+      }
+    }
+  };
+
+  ws.onerror = function () {
+    if (!roomEnded && !roomReady) {
+      addSystemNote("Connection error. Retrying or check your internet.");
+    }
+  };
+
+  ws.onclose = function () {
+    if (!roomEnded) {
+      showClosedScreen("Room Closed", "Disconnected from the room.");
+    }
+  };
 }
 
 async function copyText(button, text, doneText) {
@@ -451,11 +259,6 @@ async function startRoom() {
     return;
   }
 
-  if (typeof Peer === "undefined") {
-    showClosedScreen("Connection Failed", "Could not load PeerJS. Check your internet and refresh.");
-    return;
-  }
-
   try {
     roomKey = await importRoomKey(keyText);
     const code = await getSafetyCode(keyText);
@@ -466,19 +269,18 @@ async function startRoom() {
     return;
   }
 
-  sysBanner.textContent = "Connecting to room...";
-
-  if (isHost) {
-    startAsHost();
-  } else {
-    startAsGuest();
-  }
+  connectSocket();
 }
 
 chatForm.addEventListener("submit", async function (event) {
   event.preventDefault();
   const text = msgInput.value.trim();
-  if (!text || !roomKey || !roomReady || roomEnded) return;
+  if (!text || roomEnded) return;
+
+  if (!roomKey || !roomReady || !ws || ws.readyState !== WebSocket.OPEN) {
+    addSystemNote("Not connected yet. Please wait.");
+    return;
+  }
 
   const payload = {
     sender: myNickname,
@@ -488,20 +290,16 @@ chatForm.addEventListener("submit", async function (event) {
 
   try {
     const encrypted = await encryptMessage(roomKey, payload);
-    const packet = {
+    ws.send(JSON.stringify({
       type: "chat",
       iv: encrypted.iv,
       data: encrypted.data
-    };
-
-    if (isHost) {
-      broadcastToGuests(packet, null);
-    } else {
-      if (!hostConn || !hostConn.open) return;
-      hostConn.send(packet);
-    }
+    }));
 
     addMessageBubble("You", text, payload.time, true);
+    if (currentUserCount < 2) {
+      addSystemNote("No one else is in the room yet.");
+    }
     msgInput.value = "";
     msgInput.focus();
   } catch (err) {
@@ -510,24 +308,21 @@ chatForm.addEventListener("submit", async function (event) {
 });
 
 deleteChatBtn.addEventListener("click", function () {
-  if (!roomReady || roomEnded) return;
+  if (roomEnded) return;
 
-  if (isHost) {
-    messagesBox.innerHTML = "";
-    addSystemNote("Chat cleared.");
-    broadcastToGuests({ type: "clearChat" }, null);
-  } else if (hostConn && hostConn.open) {
-    hostConn.send({ type: "clearChat" });
+  if (!roomReady || !ws || ws.readyState !== WebSocket.OPEN) {
+    addSystemNote("Not connected yet. Cannot clear chat.");
+    return;
   }
+
+  ws.send(JSON.stringify({ type: "clearChat" }));
 });
 
 destroyBtn.addEventListener("click", function () {
   if (roomEnded) return;
 
-  if (isHost) {
-    closeRoomAsHost("destroyed");
-  } else if (hostConn && hostConn.open) {
-    hostConn.send({ type: "destroyRoom" });
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "destroyRoom" }));
   } else {
     showClosedScreen("Room Closed", "Disconnected from the room.");
   }
@@ -543,9 +338,8 @@ copyLinkBtn.addEventListener("click", function () {
 });
 
 window.addEventListener("beforeunload", function () {
-  if (isHost && !roomEnded && peer) {
-    broadcastToGuests({ type: "roomClosed", reason: "destroyed" }, null);
-    peer.destroy();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.close();
   }
 });
 
