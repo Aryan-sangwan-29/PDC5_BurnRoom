@@ -36,19 +36,15 @@ PDC5_BurnRoom/
 
 ## How It Works
 
-1. Creating a room: After entering a name, selecting max users (2 to 5), and picking a timer (5 to 60 min), the browser generates a random 6-character room ID and a 256-bit secret key locally. Only the room ID, max user count, and duration are sent to `POST /api/create`. The server stores them in a JavaScript `Map` in RAM and starts a `setTimeout` timer.
-
-2. Invite link and safety code: The browser opens `room.html?id=<roomId>#<secretKey>`. Browsers do not send anything after `#` to the server, so the server only relays encrypted data and never sees the key. An 8-digit safety code (like `4829-1104`) is also made by hashing the key with SHA-256 so people can verify they received the same link.
-
-3. Joining a room: Others either paste the full invite link in the Join Room tab or open the link directly. If no nickname is stored in `sessionStorage` yet, they get redirected to the Join tab with the room ID filled in. The optional safety code check runs locally in the browser before joining.
-
-4. Sending messages: Each message is turned into JSON, encrypted with AES-256-GCM using a fresh 12-byte random IV, and sent over WebSocket. The server broadcasts the encrypted payload to other open sockets in the same room without saving it. Receiving browsers decrypt it and display it with `textContent` so HTML or scripts cannot run.
-
-5. Deleting and closing:
-   - `Delete Chat` broadcasts a `clearChat` event and empties the chat box for everyone in the room.
-   - `Destroy Room` deletes the room from RAM, stops the timer, closes all socket connections, and clears the nickname from `sessionStorage`.
-   - Auto-close triggers when the timer finishes or when the last participant disconnects (user count drops to 0).
-
+1. Open the website and stay on the Create Room tab.
+2. Enter your name, pick how many people can join (2 to 5 users), and choose a timer (5, 15, 30, or 60 minutes).
+3. Click Create Room to open your chat room. You will see the countdown timer, room ID, and safety code at the top.
+4. Click Copy Link and send the invite link to the people you want to chat with.
+5. Your friends can open the link directly, or go to the Join Room tab and paste the full link there.
+6. They just enter their name and click Join Room. If they want to double-check they have the right room, they can also enter the safety code shown on your screen (optional).
+7. Once everyone is in, start chatting normally. Messages stay only for that session.
+8. If you want to clear all messages from everyone's screen without closing the room, click Delete Chat.
+9. When you are done, click Destroy Room to close the room and wipe everything right away. If nobody clicks it, the room still closes on its own when the timer reaches 00:00 or when everyone leaves.
 ## Tech Stack
 
 - Frontend: HTML5, CSS3, Vanilla JavaScript
