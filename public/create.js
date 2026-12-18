@@ -15,21 +15,28 @@ const createBtn = document.getElementById("createBtn");
 let selectedMaxUsers = 5;
 let selectedDuration = 60;
 
-//switch tab 
-
 function switchTab(tabName, updateUrl) {
   const showJoin = tabName === "join";
 
-  tabCreateBtn.classList.toggle("tabActive", !showJoin);
-  tabJoinBtn.classList.toggle("tabActive", showJoin);
-  createPanel.hidden = showJoin;
-  joinPanel.hidden = !showJoin;
-  howCreateBox.hidden = showJoin;
-  howJoinBox.hidden = !showJoin;
+  if (showJoin) {
+    tabCreateBtn.classList.remove("tabActive");
+    tabJoinBtn.classList.add("tabActive");
+    createPanel.hidden = true;
+    joinPanel.hidden = false;
+    howCreateBox.hidden = true;
+    howJoinBox.hidden = false;
+  } else {
+    tabCreateBtn.classList.add("tabActive");
+    tabJoinBtn.classList.remove("tabActive");
+    createPanel.hidden = false;
+    joinPanel.hidden = true;
+    howCreateBox.hidden = false;
+    howJoinBox.hidden = true;
+  }
 
   if (updateUrl && !window.location.hash) {
-    const targetUrl = showJoin ? "index.html?tab=join" : "index.html";
-    history.replaceState(null, "", targetUrl);
+    const newUrl = showJoin ? "index.html?tab=join" : "index.html";
+    history.replaceState(null, "", newUrl);
   }
 }
 
@@ -41,17 +48,21 @@ tabJoinBtn.addEventListener("click", function () {
   switchTab("join", true);
 });
 
-const initialParams = new URLSearchParams(window.location.search);
-if (initialParams.get("tab") === "join" || (initialParams.get("id") && window.location.hash)) {
+const params = new URLSearchParams(window.location.search);
+if (params.get("tab") === "join" || (params.get("id") && window.location.hash)) {
   switchTab("join", false);
 }
 
-function showCreateError(message) {
+function showError(message) {
   createError.textContent = message;
-  createError.hidden = !message;
+  if (message) {
+    createError.hidden = false;
+  } else {
+    createError.hidden = true;
+  }
 }
 
-function setupButtons(row, onSelect) {
+function setupOptionButtons(row, onSelect) {
   const buttons = row.querySelectorAll(".optBtn");
   for (let i = 0; i < buttons.length; i++) {
     buttons[i].addEventListener("click", function () {
@@ -64,61 +75,46 @@ function setupButtons(row, onSelect) {
   }
 }
 
-setupButtons(maxUsersRow, function (value) {
+setupOptionButtons(maxUsersRow, function (value) {
   selectedMaxUsers = value;
 });
 
-setupButtons(durationRow, function (value) {
+setupOptionButtons(durationRow, function (value) {
   selectedDuration = value;
 });
 
-createForm.addEventListener("submit", async function (event) {
+createForm.addEventListener("submit", function (event) {
   event.preventDefault();
-  showCreateError("");
+  showError("");
 
   if (typeof isCryptoReady !== "function") {
-    showCreateError("crypto.js did not load. Check that crypto.js is saved properly.");
+    showError("crypto.js did not load. Please check the file.");
     return;
   }
 
   if (!isCryptoReady()) {
-    showCreateError("Open this app on http://localhost:3000 or https://.");
+    showError("Open this app on http://localhost or https://.");
     return;
   }
 
   const nickname = createNick.value.trim();
   if (!nickname) {
-    showCreateError("Please enter your name.");
+    showError("Please enter your name.");
     return;
   }
 
   createBtn.disabled = true;
   createBtn.textContent = "Creating...";
 
-  try {
-    const roomId = generateRoomId();
-    const keyText = generateRoomKeyText();
+  const roomId = generateRoomId();
+  const keyText = generateRoomKeyText();
 
-    const response = await fetch("/api/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        roomId: roomId,
-        maxUsers: selectedMaxUsers,
-        durationMinutes: selectedDuration
-      })
-    });
+  sessionStorage.setItem("burnRoomNick", nickname);
+  sessionStorage.setItem("burnRoomHost", JSON.stringify({
+    roomId: roomId,
+    maxUsers: selectedMaxUsers,
+    durationMinutes: selectedDuration
+  }));
 
-    const result = await response.json();
-    if (!response.ok) {
-      throw new Error(result.error || "Could not create room.");
-    }
-
-    sessionStorage.setItem("burnRoomNick", nickname);
-    window.location.href = "room.html?id=" + roomId + "#" + keyText;
-  } catch (err) {
-    showCreateError(err.message || "Could not reach server. Make sure node server.js is running.");
-    createBtn.disabled = false;
-    createBtn.textContent = "Create Room";
-  }
+  window.location.href = "room.html?id=" + roomId + "#" + keyText;
 });
