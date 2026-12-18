@@ -1,9 +1,18 @@
+// Simple in-memory WebSocket server for Burn Room (no database)
+
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const WebSocket = require("ws");
 
 const PORT = process.env.PORT || 3000;
+
+// Allowed frontend URLs for CORS
+const allowedOrigins = [
+  "https://pdc-5-burn-room.vercel.app",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000"
+];
 
 const staticFiles = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
@@ -17,7 +26,7 @@ const staticFiles = {
   "/room.js": { file: "room.js", type: "application/javascript; charset=utf-8" }
 };
 
-// rooms live only in RAM
+// Active rooms live only in RAM
 const rooms = new Map();
 
 function sendJson(res, statusCode, data) {
@@ -53,6 +62,21 @@ function destroyRoom(roomId, reason) {
 }
 
 const server = http.createServer(function (req, res) {
+  // Allow cross-origin requests from the Vercel frontend
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
   const cleanPath = (req.url || "/").split("?")[0];
 
   if (cleanPath === "/favicon.ico") {
@@ -61,7 +85,13 @@ const server = http.createServer(function (req, res) {
     return;
   }
 
-  // room API
+  // Simple health check route (useful to wake up Render before demo)
+  if (req.method === "GET" && cleanPath === "/health") {
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // Create room API
   if (req.method === "POST" && cleanPath === "/api/create") {
     let body = "";
 
@@ -118,10 +148,10 @@ const server = http.createServer(function (req, res) {
     return;
   }
 
-  // Serve 
+  // Serve static files from public/ folder (keeps local dev working too)
   const fileInfo = staticFiles[cleanPath];
   if (req.method === "GET" && fileInfo) {
-    const filePath = path.join(__dirname, fileInfo.file);
+    const filePath = path.join(__dirname, "public", fileInfo.file);
     fs.readFile(filePath, function (err, content) {
       if (err) {
         console.log("Missing file:", fileInfo.file);
@@ -141,6 +171,19 @@ const server = http.createServer(function (req, res) {
 });
 
 const wss = new WebSocket.Server({ server: server, maxPayload: 16384 });
+
+// Keep idle WebSocket connections alive on cloud proxies
+const pingTimer = setInterval(function () {
+  wss.clients.forEach(function (client) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.ping();
+    }
+  });
+}, 30000);
+
+wss.on("close", function () {
+  clearInterval(pingTimer);
+});
 
 wss.on("connection", function (ws) {
   ws.roomId = null;
