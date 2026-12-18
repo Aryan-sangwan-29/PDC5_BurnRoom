@@ -1,0 +1,12 @@
+{
+  "name": "pdc5-warm-room",
+  "version": "1.0.0",
+  "description": "In-memory ephemeral encrypted chat room",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
