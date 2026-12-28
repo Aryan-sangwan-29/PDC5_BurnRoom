@@ -1,74 +1,51 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Burn Room - Chat</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231f8a5b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,Arial,sans-serif' font-size='26' font-weight='700' fill='%23ffffff'%3EBR%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BurnRoom — Live Ephemeral Stage</title>
+  <link rel="stylesheet" href="/style.css" />
 </head>
-<body>
-  <div class="pageWrap roomPage">
-    <header class="header roomHeader">
-      <div class="headerInner">
-        <a href="index.html" class="brand">
-          <span class="badge">BR</span>
-          <span class="brandName">Burn Room</span>
-        </a>
-
-        <div class="headerMid">
-          <span class="userPill">
-            <span class="greenDot"></span>
-            <span id="userCountText">Users: 0 / 5</span>
-          </span>
-          <span class="timerPill" id="roomTimer">--:--</span>
-        </div>
-
-        <button type="button" class="destroyBtn" id="destroyBtn">Destroy Room</button>
+<body class="br-body">
+  <canvas id="ambientCanvas" class="br-canvas"></canvas>
+  <div id="privacyVeil" class="br-veil" hidden>Session veiled — click or focus to resume</div>
+  <header class="br-nav">
+    <a href="/index.html" class="br-brand"><span class="br-dot"></span>BurnRoom</a>
+    <nav class="br-links">
+      <a href="/index.html">Rooms</a>
+      <a href="/about.html">Zero-Store Proof</a>
+      <button id="logoutBtn" class="br-ghost-btn" type="button">Logout</button>
+    </nav>
+  </header>
+  <main class="br-room-layout">
+    <section class="br-video-stage">
+      <div class="br-stage-top">
+        <span id="roomMeta">Room: ---</span>
+        <span id="peerStatus" class="br-pill">Waiting for peer</span>
+        <button id="burnBtn" class="br-danger-btn" type="button">Burn Room (Ctrl+Shift+B)</button>
       </div>
-    </header>
-
-    <div class="infoStrip">
-      <div class="stripInner">
-        <div class="stripItem">
-          <span class="stripLabel">Room:</span>
-          <span class="stripValue" id="roomIdText">------</span>
-          <button type="button" class="miniBtn" id="copyIdBtn">Copy</button>
-        </div>
-
-        <div class="stripItem">
-          <span class="stripLabel">Safety Code:</span>
-          <span class="stripValue" id="safetyCodeText">----</span>
-        </div>
-
-        <button type="button" class="copyLinkBtn" id="copyLinkBtn">Copy Link</button>
+      <div class="br-videos">
+        <video id="remoteVideo" autoplay playsinline class="br-video-main"></video>
+        <video id="localVideo" autoplay muted playsinline class="br-video-pip"></video>
       </div>
-    </div>
-
-    <main class="chatArea">
-      <section class="chatCard" id="chatCard">
-        <div class="bannerRow">
-          <p class="sysBanner" id="sysBanner">Connecting to room...</p>
-        </div>
-
-        <div class="messagesBox" id="messagesBox"></div>
-
-        <form class="composer" id="chatForm">
-          <button type="button" class="deleteChatBtn" id="deleteChatBtn">Delete Chat</button>
-          <input type="text" id="msgInput" class="msgInput" placeholder="Type a message..." maxlength="1000" autocomplete="off" spellcheck="false">
-          <button type="submit" class="sendBtn" id="sendBtn">Send</button>
-        </form>
-      </section>
-
-      <section class="closedCard" id="closedCard" hidden>
-        <h2 class="closedTitle" id="closedTitle">Room Closed</h2>
-        <p class="closedText" id="closedText">This room is no longer available.</p>
-        <a href="index.html" class="primaryBtn closedBtn">Back to Home</a>
-      </section>
-    </main>
-  </div>
-
-  <script src="crypto.js"></script>
-  <script src="room.js"></script>
+      <div class="br-call-bar">
+        <button id="startCallBtn" class="br-primary-btn" type="button">Start Anon Video</button>
+        <button id="toggleBlurBtn" class="br-ghost-btn" type="button">Privacy Mask</button>
+        <button id="hangupBtn" class="br-ghost-btn" type="button">End Call</button>
+      </div>
+    </section>
+    <section class="br-chat-stream">
+      <div id="messages" class="br-messages"></div>
+      <form id="chatForm" class="br-composer">
+        <input id="msgInput" class="br-input" type="text" placeholder="Type encrypted message..." autocomplete="off" />
+        <button id="voiceBtn" class="br-ghost-btn" type="button">Voice Note</button>
+        <button class="br-primary-btn" type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+  <script src="/style-bg.js"></script>
+  <script src="/auth-guard.js"></script>
+  <script src="/crypto.js"></script>
+  <script src="/room.js"></script>
 </body>
 </html>

@@ -1,346 +1,188 @@
-const isLocalHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-const WS_URL = isLocalHost
-  ? (window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host
-  : "wss://pdc5-burnroom.onrender.com";
+(async function () {
+  const params = new URLSearchParams(window.location.search);
+  const roomId = (params.get("room") || params.get("id") || "").toLowerCase();
+  const keyText = location.hash.replace(/^#/, "");
+  if (!roomId || !keyText) return;
 
-const userCountText = document.getElementById("userCountText");
-const roomTimer = document.getElementById("roomTimer");
-const destroyBtn = document.getElementById("destroyBtn");
-const roomIdText = document.getElementById("roomIdText");
-const copyIdBtn = document.getElementById("copyIdBtn");
-const safetyCodeText = document.getElementById("safetyCodeText");
-const copyLinkBtn = document.getElementById("copyLinkBtn");
+  const roomKey = await importRoomKey(keyText);
+  const safetyCode = await getSafetyCode(keyText);
+  document.getElementById("roomMeta").textContent = `Room ${roomId} · Safety ${safetyCode}`;
 
-const chatCard = document.getElementById("chatCard");
-const sysBanner = document.getElementById("sysBanner");
-const messagesBox = document.getElementById("messagesBox");
-const chatForm = document.getElementById("chatForm");
-const deleteChatBtn = document.getElementById("deleteChatBtn");
-const msgInput = document.getElementById("msgInput");
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${proto}//${location.host}/?room=${encodeURIComponent(roomId)}`);
+  const messagesEl = document.getElementById("messages");
+  const peerStatus = document.getElementById("peerStatus");
+  const veil = document.getElementById("privacyVeil");
 
-const closedCard = document.getElementById("closedCard");
-const closedTitle = document.getElementById("closedTitle");
-const closedText = document.getElementById("closedText");
-
-const params = new URLSearchParams(window.location.search);
-const roomId = (params.get("id") || "").toLowerCase();
-const keyText = window.location.hash ? window.location.hash.slice(1) : "";
-const myNickname = sessionStorage.getItem("burnRoomNick") || "";
-
-let roomKey = null;
-let ws = null;
-let expiresAt = 0;
-let currentUserCount = 0;
-let timerInterval = null;
-let wakeTimer = null;
-let roomEnded = false;
-let roomReady = false;
-
-function formatTimer(ms) {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
-  const seconds = String(totalSeconds % 60).padStart(2, "0");
-  return minutes + ":" + seconds;
-}
-
-function formatTimeNow() {
-  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
-function scrollToBottom() {
-  messagesBox.scrollTop = messagesBox.scrollHeight;
-}
-
-function addSystemNote(text) {
-  const note = document.createElement("div");
-  note.className = "sysMsg";
-  note.textContent = text;
-  messagesBox.appendChild(note);
-  scrollToBottom();
-}
-
-function addMessageBubble(sender, text, timeText, isMine) {
-  const group = document.createElement("div");
-  group.className = isMine ? "msgGroup msgMine" : "msgGroup msgOther";
-
-  const senderEl = document.createElement("span");
-  senderEl.className = "msgSender";
-  senderEl.textContent = sender;
-
-  const bubble = document.createElement("div");
-  bubble.className = "msgBubble";
-  bubble.textContent = text;
-
-  const timeEl = document.createElement("span");
-  timeEl.className = "msgTime";
-  timeEl.textContent = timeText;
-
-  group.appendChild(senderEl);
-  group.appendChild(bubble);
-  group.appendChild(timeEl);
-  messagesBox.appendChild(group);
-  scrollToBottom();
-}
-
-function showClosedScreen(title, message) {
-  roomEnded = true;
-  roomReady = false;
-
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
-  if (wakeTimer) {
-    clearTimeout(wakeTimer);
-    wakeTimer = null;
-  }
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.close();
-  }
-  ws = null;
-
-  roomKey = null;
-  messagesBox.innerHTML = "";
-  sessionStorage.removeItem("burnRoomNick");
-  sessionStorage.removeItem("burnRoomHost");
-
-  chatCard.hidden = true;
-  closedCard.hidden = false;
-  closedTitle.textContent = title;
-  closedText.textContent = message;
-  destroyBtn.disabled = true;
-  roomTimer.textContent = "00:00";
-}
-
-function startCountdown() {
-  if (timerInterval) {
-    clearInterval(timerInterval);
-  }
-
-  function updateTimer() {
-    const timeLeft = expiresAt - Date.now();
-    const formatted = formatTimer(timeLeft);
-    roomTimer.textContent = formatted;
-    sysBanner.textContent = "This room will clear automatically in " + formatted + ".";
-    if (timeLeft <= 0) {
-      clearInterval(timerInterval);
-    }
-  }
-
-  updateTimer();
-  timerInterval = setInterval(updateTimer, 1000);
-}
-
-function connectSocket() {
-  sysBanner.textContent = "Connecting to server...";
-
-  wakeTimer = setTimeout(function () {
-    if (!roomReady && !roomEnded) {
-      sysBanner.textContent = "Waking up server, please wait...";
-    }
-  }, 3500);
-
-  ws = new WebSocket(WS_URL);
-
-  ws.onopen = function () {
-    if (roomEnded) return;
-    ws.send(JSON.stringify({
-      type: "join",
-      roomId: roomId
-    }));
-  };
-
-  ws.onmessage = async function (event) {
-    let msg;
-    try {
-      msg = JSON.parse(event.data);
-    } catch (err) {
-      return;
-    }
-
-    if (!msg || roomEnded) return;
-
-    if (msg.type === "joined") {
-      if (wakeTimer) {
-        clearTimeout(wakeTimer);
-        wakeTimer = null;
-      }
-      roomReady = true;
-      currentUserCount = msg.userCount;
-      userCountText.textContent = "Users: " + msg.userCount + " / " + msg.maxUsers;
-      expiresAt = msg.expiresAt;
-      startCountdown();
-      addSystemNote("Connected. Share the invite link to start chatting.");
-      return;
-    }
-
-    if (msg.type === "userCount") {
-      currentUserCount = msg.userCount;
-      userCountText.textContent = "Users: " + msg.userCount + " / " + msg.maxUsers;
-      if (msg.note) {
-        addSystemNote(msg.note);
-      }
-      return;
-    }
-
-    if (msg.type === "chat") {
-      try {
-        const plain = await decryptMessage(roomKey, msg.iv, msg.data);
-        addMessageBubble(plain.sender, plain.text, plain.time, false);
-      } catch (err) {
-        addSystemNote("Could not decrypt an incoming message.");
-      }
-      return;
-    }
-
-    if (msg.type === "clearChat") {
-      messagesBox.innerHTML = "";
-      addSystemNote("Chat cleared.");
-      return;
-    }
-
-    if (msg.type === "roomClosed") {
-      if (msg.reason === "expired") {
-        showClosedScreen("Room Expired", "The timer ended. This room and all chats have been cleared.");
-      } else {
-        showClosedScreen("Room Destroyed", "This room was destroyed and all chats were cleared.");
-      }
-      return;
-    }
-
-    if (msg.type === "roomError") {
-      if (msg.reason === "full") {
-        showClosedScreen("Room Full", "This room has already reached its maximum number of users.");
-      } else {
-        showClosedScreen("Room Not Found", "This room has expired or was already destroyed.");
-      }
-    }
-  };
-
-  ws.onerror = function () {
-    if (!roomEnded && !roomReady) {
-      addSystemNote("Connection error. Retrying or check your internet.");
-    }
-  };
-
-  ws.onclose = function () {
-    if (!roomEnded) {
-      showClosedScreen("Room Closed", "Disconnected from the room.");
-    }
-  };
-}
-
-async function copyText(button, text, doneText) {
-  const oldText = button.textContent;
+  let rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
   try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = doneText;
-    setTimeout(function () {
-      button.textContent = oldText;
-    }, 1500);
-  } catch (err) {
-    window.prompt("Copy this:", text);
-  }
-}
+    const cfgRes = await fetch("/api/rtc-config");
+    if (cfgRes.ok) rtcConfig = await cfgRes.json();
+  } catch {}
 
-async function startRoom() {
-  if (!roomId || !keyText) {
-    showClosedScreen("Invalid Room Link", "This link is missing the room ID or secret key.");
-    return;
+  function appendText(sender, text) {
+    const div = document.createElement("div");
+    div.className = "br-msg";
+    div.innerHTML = `<strong>${escapeHtml(sender)}:</strong> <span></span>`;
+    div.querySelector("span").textContent = text;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
-  if (!myNickname) {
-    window.location.href = "index.html?tab=join&id=" + roomId + "#" + keyText;
-    return;
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   }
 
-  if (!isCryptoReady()) {
-    showClosedScreen("Browser Restricted", "Open this app on http://localhost or https://.");
-    return;
+  function appendVoice(sender, base64Audio) {
+    const div = document.createElement("div");
+    div.className = "br-msg";
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.src = "data:audio/webm;base64," + base64Audio;
+    div.innerHTML = `<strong>${escapeHtml(sender)} (Voice):</strong> `;
+    div.appendChild(audio);
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
-  try {
-    roomKey = await importRoomKey(keyText);
-    const code = await getSafetyCode(keyText);
-    roomIdText.textContent = roomId;
-    safetyCodeText.textContent = code;
-  } catch (err) {
-    showClosedScreen("Invalid Secret Key", "The invite link looks damaged or incomplete.");
-    return;
+  let pc = null;
+  let localStream = null;
+
+  async function ensurePeerConnection() {
+    if (pc) return pc;
+    pc = new RTCPeerConnection(rtcConfig);
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "webrtc", signal: { candidate: ev.candidate } }));
+      }
+    };
+    pc.ontrack = (ev) => {
+      document.getElementById("remoteVideo").srcObject = ev.streams[0];
+    };
+    if (!localStream) {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      document.getElementById("localVideo").srcObject = localStream;
+    }
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    return pc;
   }
 
-  connectSocket();
-}
-
-chatForm.addEventListener("submit", async function (event) {
-  event.preventDefault();
-  const text = msgInput.value.trim();
-  if (!text || roomEnded) return;
-
-  if (!roomKey || !roomReady || !ws || ws.readyState !== WebSocket.OPEN) {
-    addSystemNote("Not connected yet. Please wait.");
-    return;
+  function hangup() {
+    if (pc) { pc.close(); pc = null; }
+    if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+    document.getElementById("localVideo").srcObject = null;
+    document.getElementById("remoteVideo").srcObject = null;
+    peerStatus.textContent = "Call ended";
   }
 
-  const payload = {
-    sender: myNickname,
-    text: text,
-    time: formatTimeNow()
+  document.getElementById("startCallBtn").addEventListener("click", async () => {
+    const conn = await ensurePeerConnection();
+    const offer = await conn.createOffer();
+    await conn.setLocalDescription(offer);
+    ws.send(JSON.stringify({ type: "webrtc", signal: { sdp: conn.localDescription } }));
+    peerStatus.textContent = "Calling peer...";
+  });
+
+  document.getElementById("toggleBlurBtn").addEventListener("click", () => {
+    document.getElementById("localVideo").classList.toggle("br-blur");
+    document.getElementById("remoteVideo").classList.toggle("br-blur");
+  });
+
+  document.getElementById("hangupBtn").addEventListener("click", () => {
+    hangup();
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "webrtc", signal: { hangup: true } }));
+  });
+
+  function triggerPanicBurn() {
+    messagesEl.innerHTML = "";
+    sessionStorage.clear();
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "burn" }));
+    hangup();
+    window.location.replace("/login.html");
+  }
+
+  document.getElementById("burnBtn").addEventListener("click", triggerPanicBurn);
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      triggerPanicBurn();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (veil) veil.hidden = !document.hidden;
+  });
+  if (veil) veil.addEventListener("click", () => { veil.hidden = true; });
+
+  ws.onmessage = async (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === "peerJoined") {
+      peerStatus.textContent = `${msg.count} in room`;
+    } else if (msg.type === "chat") {
+      const plain = await decryptMessage(roomKey, msg.iv, msg.data);
+      appendText(plain.alias || "Peer", plain.text);
+    } else if (msg.type === "voice") {
+      const plain = await decryptMessage(roomKey, msg.iv, msg.data);
+      appendVoice(plain.alias || "Peer", plain.audioBase64);
+    } else if (msg.type === "webrtc") {
+      const s = msg.signal || {};
+      if (s.hangup) { hangup(); return; }
+      const conn = await ensurePeerConnection();
+      if (s.sdp) {
+        await conn.setRemoteDescription(new RTCSessionDescription(s.sdp));
+        if (s.sdp.type === "offer") {
+          const answer = await conn.createAnswer();
+          await conn.setLocalDescription(answer);
+          ws.send(JSON.stringify({ type: "webrtc", signal: { sdp: conn.localDescription } }));
+        }
+        peerStatus.textContent = "Connected (P2P)";
+      } else if (s.candidate) {
+        await conn.addIceCandidate(new RTCIceCandidate(s.candidate)).catch(() => {});
+      }
+    } else if (msg.type === "roomClosed") {
+      messagesEl.innerHTML = "";
+      hangup();
+      appendText("System", `Room wiped (${msg.reason}). Zero data retained.`);
+    }
   };
 
-  try {
-    const encrypted = await encryptMessage(roomKey, payload);
-    ws.send(JSON.stringify({
-      type: "chat",
-      iv: encrypted.iv,
-      data: encrypted.data
-    }));
+  document.getElementById("chatForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("msgInput");
+    const text = input.value.trim();
+    if (!text || ws.readyState !== WebSocket.OPEN) return;
+    const alias = sessionStorage.getItem("br_alias") || "Anon";
+    const enc = await encryptMessage(roomKey, { alias, text });
+    ws.send(JSON.stringify({ type: "chat", iv: enc.iv, data: enc.data }));
+    appendText(alias, text);
+    input.value = "";
+  });
 
-    addMessageBubble("You", text, payload.time, true);
-    if (currentUserCount < 2) {
-      addSystemNote("No one else is in the room yet.");
+  let recorder = null, chunks = [];
+  const voiceBtn = document.getElementById("voiceBtn");
+  voiceBtn.addEventListener("click", async () => {
+    if (!recorder || recorder.state === "inactive") {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: "audio/webm" });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const alias = sessionStorage.getItem("br_alias") || "Anon";
+        const enc = await encryptMessage(roomKey, { alias, audioBase64: btoa(bin) });
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "voice", iv: enc.iv, data: enc.data }));
+        appendVoice(alias, btoa(bin));
+        voiceBtn.textContent = "Voice Note";
+      };
+      recorder.start();
+      voiceBtn.textContent = "Stop & Send";
+    } else {
+      recorder.stop();
     }
-    msgInput.value = "";
-    msgInput.focus();
-  } catch (err) {
-    addSystemNote("Could not encrypt or send message.");
-  }
-});
-
-deleteChatBtn.addEventListener("click", function () {
-  if (roomEnded) return;
-
-  if (!roomReady || !ws || ws.readyState !== WebSocket.OPEN) {
-    addSystemNote("Not connected yet. Cannot clear chat.");
-    return;
-  }
-
-  ws.send(JSON.stringify({ type: "clearChat" }));
-});
-
-destroyBtn.addEventListener("click", function () {
-  if (roomEnded) return;
-
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: "destroyRoom" }));
-  } else {
-    showClosedScreen("Room Closed", "Disconnected from the room.");
-  }
-});
-
-copyIdBtn.addEventListener("click", function () {
-  copyText(copyIdBtn, roomId, "Copied");
-});
-
-copyLinkBtn.addEventListener("click", function () {
-  const inviteLink = window.location.origin + "/room.html?id=" + roomId + "#" + keyText;
-  copyText(copyLinkBtn, inviteLink, "Copied!");
-});
-
-window.addEventListener("beforeunload", function () {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.close();
-  }
-});
-
-startRoom();
+  });
+})();

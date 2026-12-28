@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gate Login — BurnRoom</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="br-body">
+  <canvas id="ambientCanvas" class="br-canvas"></canvas>
+  <header class="br-nav">
+    <a href="/login.html" class="br-brand"><span class="br-dot"></span>BurnRoom</a>
+    <nav class="br-links"><a href="/about.html">Zero-Store Proof</a></nav>
+  </header>
+  <main class="br-gate-wrap">
+    <section class="br-editorial-hero">
+      <p class="br-kicker">CONFIDENTIAL SESSION GATE</p>
+      <h1>Enter a room that <em>never existed</em> on disk.</h1>
+      <p class="br-lead">Zero chat logs, zero voice recordings, and zero account history stored anywhere.</p>
+      <div class="br-metrics">
+        <div><strong>0 B</strong><span>DB Storage</span></div>
+        <div><strong>AES-GCM</strong><span>Payload Crypto</span></div>
+        <div><strong>P2P</strong><span>Anon Video</span></div>
+      </div>
+    </section>
+    <form id="gateForm" class="br-gate-panel">
+      <h2>Ephemeral Gate Login</h2>
+      <p class="br-muted">Default code: <code>BURN-2026</code></p>
+      <label class="br-label" for="aliasInput">Temporary Alias</label>
+      <input id="aliasInput" class="br-input" type="text" placeholder="e.g. Ghost-07" maxlength="18" />
+      <label class="br-label" for="gateCodeInput">Gate Passcode</label>
+      <input id="gateCodeInput" class="br-input" type="password" required placeholder="BURN-2026" />
+      <div id="gateErr" class="br-error"></div>
+      <button class="br-primary-btn" type="submit">Unlock Workspace -></button>
+    </form>
+  </main>
+  <footer class="br-footer">
+    <span>PDC5 BurnRoom · RAM-only relay · Zero DB</span>
+    <span>Ctrl+Shift+B Panic Burn · Privacy Veil</span>
+  </footer>
+  <script src="/style-bg.js"></script>
+  <script>
+    document.getElementById("gateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = document.getElementById("gateErr");
+      err.textContent = "";
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          alias: document.getElementById("aliasInput").value,
+          code: document.getElementById("gateCodeInput").value
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        sessionStorage.setItem("br_alias", data.alias);
+        window.location.href = "/index.html";
+      } else {
+        err.textContent = data.message || "Access denied.";
+      }
+    });
+  </script>
+</body>
+</html>

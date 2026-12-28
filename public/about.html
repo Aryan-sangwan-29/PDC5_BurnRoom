@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zero-Store Proof — BurnRoom</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="br-body">
+  <canvas id="ambientCanvas" class="br-canvas"></canvas>
+  <header class="br-nav">
+    <a href="/index.html" class="br-brand"><span class="br-dot"></span>BurnRoom</a>
+    <nav class="br-links">
+      <a href="/index.html">Rooms</a>
+      <a href="/about.html">Zero-Store Proof</a>
+      <button id="logoutBtn" class="br-ghost-btn" type="button">Logout</button>
+    </nav>
+  </header>
+  <main class="br-page">
+    <p class="br-kicker">ARCHITECTURE &amp; PRIVACY</p>
+    <h1 class="br-page-title">How BurnRoom stays <em>confidential</em>.</h1>
+    <div class="br-prose-grid">
+      <article><h3>No Database</h3><p>Rooms live in RAM with auto-burn timers and instant wipe on <code>Ctrl+Shift+B</code> or Burn.</p></article>
+      <article><h3>Encrypted Voice &amp; Text</h3><p>Messages and WebM voice notes are encrypted client-side with AES-GCM before relay.</p></article>
+      <article><h3>Anonymous Video Call</h3><p>WebRTC peer connections negotiate directly between browsers with optional privacy blur.</p></article>
+    </div>
+  </main>
+  <footer class="br-footer">
+    <span>PDC5 BurnRoom · RAM-only relay · Zero DB</span>
+    <span>WebRTC P2P Anonymous Video · AES-GCM Voice &amp; Text</span>
+  </footer>
+  <script src="/style-bg.js"></script>
+  <script src="/auth-guard.js"></script>
+</body>
+</html>
