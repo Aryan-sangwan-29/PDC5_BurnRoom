@@ -162,7 +162,9 @@ const server = http.createServer((req, res) => {
           return sendJson(res, 401, { ok: false, message: "Invalid ephemeral gate code." });
         }
         const token = signToken(alias);
-        res.setHeader("Set-Cookie", `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200`);
+        const isHttps = req.headers["x-forwarded-proto"] === "https";
+        const cookieFlags = `HttpOnly; Path=/; SameSite=Lax; Max-Age=43200${isHttps ? "; Secure" : ""}`;
+        res.setHeader("Set-Cookie", `${COOKIE_NAME}=${encodeURIComponent(token)}; ${cookieFlags}`);
         sendJson(res, 200, { ok: true, alias });
       } catch {
         sendJson(res, 400, { ok: false, message: "Bad request." });
