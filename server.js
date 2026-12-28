@@ -271,6 +271,10 @@ wss.on("connection", (ws, req) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`BurnRoom running on http://localhost:${PORT} (Gate code: ${GATE_CODE})`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`BurnRoom running on http://localhost:${PORT} (Gate code: ${GATE_CODE})`);
+  });
+}
+
+module.exports = server;
