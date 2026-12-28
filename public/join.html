@@ -1,17 +1,51 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Burn Room - Join</title>
-  <script>
-    const params = new URLSearchParams(window.location.search);
-    if (!params.get("tab")) {
-      params.set("tab", "join");
-    }
-    window.location.replace("index.html?" + params.toString() + window.location.hash);
-  </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Join Room — BurnRoom</title>
+  <link rel="stylesheet" href="/style.css" />
 </head>
-<body style="background:#121417;color:#e8edf2;font-family:system-ui,sans-serif;padding:24px;">
-  <p>Redirecting to Join Room...</p>
+<body class="br-body">
+  <canvas id="ambientCanvas" class="br-canvas"></canvas>
+  <header class="br-nav">
+    <a href="/index.html" class="br-brand"><span class="br-dot"></span>BurnRoom</a>
+    <nav class="br-links">
+      <a href="/index.html">Create</a>
+      <a href="/join.html" class="br-active">Join</a>
+      <a href="/about.html">Zero-Store Proof</a>
+      <button id="logoutBtn" class="br-ghost-btn" type="button">Logout</button>
+    </nav>
+  </header>
+
+  <main class="br-stage-grid">
+    <section class="br-editorial-hero">
+      <p class="br-kicker">KEY-FRAGMENT ENTRY</p>
+      <h1>Decrypt locally with the <em>#hash</em> key.</h1>
+      <p class="br-lead">Paste the full invite link including the fragment key. Optional safety code verifies your peer before connecting.</p>
+    </section>
+
+    <form id="joinForm" class="br-sheet-form">
+      <h2>Join Existing Room</h2>
+      <label class="br-label" for="roomInput">Invite Link or Room ID</label>
+      <input id="roomInput" class="br-input" type="text" placeholder="Paste full link with #key" required />
+      <label class="br-label" for="joinNick">Your Alias</label>
+      <input id="joinNick" class="br-input" type="text" placeholder="e.g. Peer-2" maxlength="24" required />
+      <label class="br-label" for="safetyInput">Safety Code (Optional)</label>
+      <input id="safetyInput" class="br-input" type="text" placeholder="e.g. 4829-1104" />
+      <div id="joinError" class="br-error"></div>
+      <button id="joinBtn" class="br-primary-btn" type="submit">Enter Room -></button>
+    </form>
+  </main>
+
+  <footer class="br-footer">
+    <span>PDC5 BurnRoom · Client-side AES-GCM</span>
+    <span>Zero server-side chat logs</span>
+  </footer>
+
+  <script src="/style-bg.js"></script>
+  <script src="/auth-guard.js"></script>
+  <script src="/crypto.js"></script>
+  <script src="/join.js"></script>
 </body>
 </html>

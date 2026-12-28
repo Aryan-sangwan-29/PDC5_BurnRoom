@@ -35,11 +35,16 @@
 
   function appendVoice(sender, base64Audio) {
     const div = document.createElement("div");
-    div.className = "br-msg";
+    div.className = "br-msg br-msg-voice";
+    const head = document.createElement("div");
+    head.className = "br-voice-head";
+    head.innerHTML = `<span class="br-voice-tag">VOICE</span><strong>${escapeHtml(sender)}</strong>`;
     const audio = document.createElement("audio");
     audio.controls = true;
+    audio.preload = "metadata";
+    audio.className = "br-voice-audio";
     audio.src = "data:audio/webm;base64," + base64Audio;
-    div.innerHTML = `<strong>${escapeHtml(sender)} (Voice):</strong> `;
+    div.appendChild(head);
     div.appendChild(audio);
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -110,12 +115,19 @@
     }
   });
 
+  function hideVeil() { if (veil) { veil.hidden = true; veil.style.display = "none"; } }
+  function showVeil() { if (veil) { veil.hidden = false; veil.style.display = "grid"; } }
+  hideVeil();
   document.addEventListener("visibilitychange", () => {
-    if (veil) veil.hidden = !document.hidden;
+    if (document.hidden) showVeil();
+    else hideVeil();
   });
-  if (veil) veil.addEventListener("click", () => { veil.hidden = true; });
-
-  ws.onmessage = async (event) => {
+  window.addEventListener("focus", hideVeil);
+  if (veil) {
+    veil.addEventListener("click", hideVeil);
+    veil.addEventListener("pointerdown", hideVeil);
+  }
+ws.onmessage = async (event) => {
     const msg = JSON.parse(event.data);
     if (msg.type === "peerJoined") {
       peerStatus.textContent = `${msg.count} in room`;

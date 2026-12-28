@@ -11,6 +11,7 @@ const COOKIE_NAME = "br_ephemeral_session";
 
 const allowedOrigins = [
   "https://pdc-5-burn-room.vercel.app",
+  "https://pdc5-burnroom.onrender.com",
   "http://localhost:3000",
   "http://127.0.0.1:3000"
 ];
@@ -90,6 +91,28 @@ function destroyRoom(roomId, reason) {
   }
 }
 
+function parseJsonBody(req, limitBytes, cb) {
+  let body = "";
+  let tooLarge = false;
+  req.on("data", (chunk) => {
+    if (tooLarge) return;
+    body += chunk;
+    if (body.length > limitBytes) {
+      tooLarge = true;
+      sendJson(resFallback, 413, { error: "Payload too large." });
+      req.destroy();
+    }
+  });
+  req.on("end", () => {
+    if (tooLarge) return;
+    try {
+      cb(null, JSON.parse(body || "{}"));
+    } catch {
+      cb(new Error("Invalid JSON"));
+    }
+  });
+}
+
 const server = http.createServer((req, res) => {
   const origin = req.headers.origin;
   if (origin && allowedOrigins.includes(origin)) {
@@ -128,11 +151,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === "POST" && cleanPath === "/api/auth/login") {
-    let body = "";
-    req.on("data", (chunk) => { body += chunk; });
+    let raw = "";
+    req.on("data", (c) => { raw += c; });
     req.on("end", () => {
       try {
-        const parsed = JSON.parse(body || "{}");
+        const parsed = JSON.parse(raw || "{}");
         const code = String(parsed.code || "").trim();
         const alias = String(parsed.alias || "Ghost").trim().slice(0, 18) || "Ghost";
         if (code !== GATE_CODE) {
@@ -158,22 +181,25 @@ const server = http.createServer((req, res) => {
     return sendJson(res, 200, { authenticated: Boolean(session), alias: session ? session.alias : null });
   }
 
-  if (req.method === "POST" && cleanPath === "/api/rooms") {
-    let body = "";
-    req.on("data", (chunk) => { body += chunk; });
+  if (req.method === "POST" && (cleanPath === "/api/rooms" || cleanPath === "/api/create")) {
+    let raw = "";
+    req.on("data", (c) => { raw += c; });
     req.on("end", () => {
       try {
-        const data = JSON.parse(body || "{}");
+        const data = JSON.parse(raw || "{}");
         const roomId = String(data.roomId || "").toLowerCase().trim();
-        const minutes = Number(data.minutes);
+        const maxUsers = Number(data.maxUsers || 5);
+        const minutes = Number(data.minutes || data.durationMinutes || 15);
         if (!/^[a-z0-9]{4,16}$/.test(roomId)) return sendJson(res, 400, { error: "Invalid room id." });
-        if (![5, 10, 15, 30, 60].includes(minutes)) return sendJson(res, 400, { error: "Invalid timer." });
-        if (rooms.has(roomId)) return sendJson(res, 409, { error: "Room already exists." });
+        if (!Number.isInteger(maxUsers) || maxUsers < 2 || maxUsers > 5) return sendJson(res, 400, { error: "Max users must be 2-5." });
+        if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) return sendJson(res, 400, { error: "Invalid timer." });
+        if (rooms.has(roomId)) return sendJson(res, 409, { error: "Room already exists. Try again." });
 
-        const expiresAt = Date.now() + minutes * 60 * 1000;
-        const timer = setTimeout(() => destroyRoom(roomId, "expired"), expiresAt - Date.now());
-        rooms.set(roomId, { id: roomId, expiresAt, users: [], timer });
-        sendJson(res, 201, { ok: true, roomId, expiresAt });
+        const durationMs = minutes * 60 * 1000;
+        const expiresAt = Date.now() + durationMs;
+        const timer = setTimeout(() => destroyRoom(roomId, "expired"), durationMs);
+        rooms.set(roomId, { id: roomId, maxUsers, expiresAt, users: [], timer });
+        sendJson(res, 201, { ok: true, roomId, maxUsers, expiresAt });
       } catch {
         sendJson(res, 400, { error: "Bad request." });
       }
@@ -200,19 +226,24 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocket.Server({ server, maxPayload: 262144 });
+const wss = new WebSocket.Server({ server, maxPayload: 524288 });
 
 wss.on("connection", (ws, req) => {
   const url = new URL(req.url || "", "http://localhost");
-  const roomId = (url.searchParams.get("room") || "").toLowerCase().trim();
+  const roomId = (url.searchParams.get("room") || url.searchParams.get("id") || "").toLowerCase().trim();
   const room = rooms.get(roomId);
   if (!room || Date.now() >= room.expiresAt) {
     ws.close(1008, "Room unavailable");
     return;
   }
+  if (room.users.length >= room.maxUsers) {
+    ws.close(1008, "Room full");
+    return;
+  }
 
   room.users.push(ws);
-  broadcast(room, { type: "peerJoined", count: room.users.length });
+  ws.send(JSON.stringify({ type: "joined", userCount: room.users.length, maxUsers: room.maxUsers, expiresAt: room.expiresAt }));
+  broadcast(room, { type: "peerJoined", count: room.users.length, maxUsers: room.maxUsers }, ws);
 
   ws.on("message", (raw) => {
     let msg;
@@ -221,7 +252,9 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "chat" || msg.type === "voice" || msg.type === "webrtc") {
       broadcast(room, msg, ws);
-    } else if (msg.type === "burn") {
+    } else if (msg.type === "clearChat") {
+      broadcast(room, { type: "clearChat" }, null);
+    } else if (msg.type === "burn" || msg.type === "destroyRoom") {
       destroyRoom(roomId, "burned");
     }
   });
@@ -231,7 +264,7 @@ wss.on("connection", (ws, req) => {
     if (room.users.length === 0) {
       destroyRoom(roomId, "empty");
     } else {
-      broadcast(room, { type: "peerLeft", count: room.users.length });
+      broadcast(room, { type: "peerLeft", count: room.users.length, maxUsers: room.maxUsers }, null);
     }
   });
 });
