@@ -2,8 +2,7 @@
 
 A simple temporary group chat app where rooms live in RAM and wipe themselves once the timer ends or everyone leaves. No accounts, no passwords, and no database.
 
-Live Link: https://pdc-5-burn-room.vercel.app/
-
+Live Link: https://pdc5-burnroom-1.onrender.com
 ## Problem Statement
 
 A lot of times we just need a quick chat with 2 to 5 people for something short — sharing lab code, college project notes, a link, or temporary details with friends or teammates. Making a whole WhatsApp or Telegram group for a 15-minute talk feels pointless, and later you still have to clean it up, deal with saved numbers, or leave old messages sitting in chat history and cloud backups.
